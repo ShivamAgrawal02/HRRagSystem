@@ -57,7 +57,7 @@ namespace HRRagSystem.Services.Implementation
                     ChunkIndex = i,
                     Content = paragraphs[i],
                     TokenCount = EstimateTokens(paragraphs[i]),
-                    Embedding = await _embeddingGenerator.GenerateEmbeddingAsync(paragraphs[i]),
+                    Embedding = await _embeddingGenerator.GenerateEmbeddingAsync(paragraphs[i],cancellation),
                     IngestionVersion = IngestionVersion
                 });
             }

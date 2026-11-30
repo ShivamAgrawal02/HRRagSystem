@@ -22,6 +22,8 @@ builder.Services.AddScoped<ITextCleaner, TextCleaner>();
 builder.Services.AddSingleton<IEmbeddingGenerator, EmbeddingGenerator>();
 builder.Services.AddScoped<IChunker, ChunkerUsingTextChunker>();
 builder.Services.AddScoped<IVectorRepository, VectorRepository>();
+builder.Services.AddScoped<IRetrievalService, RetrievalService>();
+builder.Services.AddScoped<IGeminiChat, GeminiChat>();
 
 
 //Adding DbContext 

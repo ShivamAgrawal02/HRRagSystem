@@ -4,6 +4,6 @@ namespace HRRagSystem.Services.Interfaces
 {
     public interface IEmbeddingGenerator
     {
-        public Task<float[]> GenerateEmbeddingAsync(string sentence);
+        public Task<float[]> GenerateEmbeddingAsync(string sentence,CancellationToken cancellationToken);
     }
 }

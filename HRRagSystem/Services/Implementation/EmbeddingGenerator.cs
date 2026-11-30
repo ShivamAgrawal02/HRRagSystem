@@ -20,7 +20,7 @@ namespace HRRagSystem.Services.Implementation
                 apiKey: _apiKey,
                 model: _model);
         }
-        public  async Task<float[]> GenerateEmbeddingAsync(string sentence)
+        public  async Task<float[]> GenerateEmbeddingAsync(string sentence,CancellationToken cancellationToken)
         {
            
             var generatedEmbedding = await _embeddingGenerator.GenerateAsync(

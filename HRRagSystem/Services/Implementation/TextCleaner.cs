@@ -10,12 +10,13 @@ namespace HRRagSystem.Services.Implementation
         {
             _logger = logger;
         }
-        public Task<string> CleanTextAsync(string text, CancellationToken cancellationToken = default)
+        public async Task<string> CleanTextAsync(string text, CancellationToken cancellationToken = default)
         {
             if(string.IsNullOrWhiteSpace(text))
             {
                 _logger.LogWarning("Received empty text for cleaning.");
-                return Task.FromResult(string.Empty);
+                return string.Empty;
+                //return Task.FromResult(string.Empty);
             }
             // Normalize line endings
             text = text.Replace("\r\n", "\n")
@@ -27,7 +28,9 @@ namespace HRRagSystem.Services.Implementation
             // Remove excessive blank lines
             text = Regex.Replace(text, @"\n{3,}", "\n\n");
 
-            return Task.FromResult(text.Trim());
+            return text.Trim();
+
+            //return Task.FromResult(text.Trim());
           
         }
     }

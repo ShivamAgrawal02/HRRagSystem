@@ -2,5 +2,6 @@
 {
     public interface IRetrievalService
     {
+        public Task<string> processQueryAsync(string userquery, CancellationToken cancellationToken = default);
     }
 }

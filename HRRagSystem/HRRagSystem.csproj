@@ -24,6 +24,8 @@
     <PackageReference Include="sqlite-vec" Version="0.1.7-alpha.2.1" />
     <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="11.0.1" />
     <PackageReference Include="UglyToad.PdfPig" Version="1.7.0-custom-5" />
+	  <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="11.0.0" />
+	  <PackageReference Include="OpenAI" Version="2.15.0" />
   </ItemGroup>
 
   <ItemGroup>

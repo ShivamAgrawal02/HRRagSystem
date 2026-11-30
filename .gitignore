@@ -365,3 +365,10 @@ FodyWeavers.xsd
 # Ingestion source documents
 HRRagSystem/Data/*
 !HRRagSystem/Data/.gitkeep
+
+# SQLite database files (local dev DB)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
