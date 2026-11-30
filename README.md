@@ -1,187 +1,250 @@
-# HR RAG System
+<div align="center">
 
-<p align="center">
-  <strong>Retrieval-augmented question answering for HR PDF documents</strong><br>
-  Built with .NET 10, Google Gemini, SQLite, and Qdrant.
-</p>
+# 📄 HR RAG System
 
-<p align="center">
-  <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white">
-  <img alt="ASP.NET Core" src="https://img.shields.io/badge/ASP.NET_Core-Web_API-512BD4?logo=dotnet&logoColor=white">
-  <img alt="Qdrant" src="https://img.shields.io/badge/Vector_DB-Qdrant-DC244C">
-  <img alt="SQLite" src="https://img.shields.io/badge/Metadata-SQLite-003B57?logo=sqlite&logoColor=white">
-  <img alt="Gemini" src="https://img.shields.io/badge/AI-Google_Gemini-4285F4?logo=google&logoColor=white">
-</p>
+### *Ask your HR documents a question — get an instant, accurate answer.*
 
-HR RAG System scans a directory of HR PDFs, detects document changes, extracts and chunks their text, creates Gemini embeddings, and stores the chunks in Qdrant. SQLite records document metadata and ingestion status.
+An intelligent **Retrieval-Augmented Generation** (RAG) pipeline that reads your company's HR policy PDFs, understands them, and answers employee questions in natural language — powered by Google Gemini AI.
 
-The application also exposes a retrieval endpoint that embeds a user's question, finds similar document chunks in Qdrant, and sends the retrieved context to a Gemini-compatible chat model for an answer.
+<br/>
 
-## Features
+<img alt=".NET 10" src="https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white">
+<img alt="ASP.NET Core" src="https://img.shields.io/badge/ASP.NET_Core-Web_API-512BD4?style=for-the-badge&logo=dotnet&logoColor=white">
+<img alt="Gemini" src="https://img.shields.io/badge/Google_Gemini-AI-4285F4?style=for-the-badge&logo=google&logoColor=white">
+<img alt="Qdrant" src="https://img.shields.io/badge/Qdrant-Vector_DB-DC244C?style=for-the-badge">
+<img alt="SQLite" src="https://img.shields.io/badge/SQLite-Metadata-003B57?style=for-the-badge&logo=sqlite&logoColor=white">
+<img alt="Semantic Kernel" src="https://img.shields.io/badge/Semantic_Kernel-Chunking-742574?style=for-the-badge">
 
-- Recursively scans a configured folder for PDF files.
-- Uses SHA-256 hashes to detect new, changed, and removed documents.
-- Extracts PDF text with PdfPig.
-- Normalizes text and creates overlapping chunks with Microsoft Semantic Kernel.
-- Generates embeddings with Google Gemini.
-- Stores chunk vectors and source metadata in Qdrant.
-- Tracks documents and ingestion progress in SQLite.
-- Cleans old vectors when a document is changed or removed.
-- Answers HR questions from retrieved document context.
-- Provides Swagger UI and an OpenAPI document in Development.
+</div>
 
-## Architecture
+<br/>
+
+---
+
+## 🤔 What Problem Does This Solve?
+
+Imagine you're a new employee. You have questions:
+
+> *"How many sick leaves do I get?"*
+> *"What's the maternity leave policy?"*
+> *"Can I work from home on Fridays?"*
+
+The answers are buried somewhere inside 50+ pages of HR policy PDFs. Nobody wants to dig through all that.
+
+**HR RAG System** does the digging for you. It reads every HR PDF your company has, remembers the content, and answers questions instantly — citing the exact source document.
+
+---
+
+## ✨ Key Features
+
+| | Feature | What it does |
+|:--:|---|---|
+| 📂 | **Auto-scan PDF folder** | Point it at a folder — it finds every PDF, even in subfolders |
+| 🔍 | **Smart change detection** | Uses SHA-256 hashing to know which files are new, changed, or deleted — no redundant work |
+| 🧹 | **Text extraction & cleanup** | Pulls text from PDFs and cleans up messy formatting |
+| ✂️ | **Intelligent chunking** | Splits documents into overlapping pieces so context is never lost at chunk boundaries |
+| 🧠 | **AI embeddings** | Converts text chunks into mathematical vectors using Google Gemini |
+| 💾 | **Vector storage** | Stores vectors in Qdrant for lightning-fast similarity search |
+| 💬 | **Natural language Q&A** | Ask a question in plain English → get an answer with source citations |
+| 🛡️ | **Prompt injection protection** | The AI is instructed to treat document content as data, not instructions |
+
+---
+
+## 🏗️ How It Works — The Big Picture
+
+The system has two main workflows: **Ingestion** (learning your documents) and **Retrieval** (answering questions).
+
+### 📥 Ingestion — Teaching the system your HR policies
 
 ```mermaid
 flowchart LR
-    PDFs[HR PDF documents] --> Scan[DocumentScanner]
-    Scan --> Detect[ChangeDetector]
-    Detect --> Ingest[IngestionService]
+    subgraph Input["📂 Your HR PDFs"]
+        PDF1["leave-policy.pdf"]
+        PDF2["handbook.pdf"]
+        PDF3["benefits.pdf"]
+    end
 
-    Ingest --> Reader[PdfReader]
-    Reader --> Cleaner[TextCleaner]
-    Cleaner --> Chunker[ChunkerUsingTextChunker]
-    Chunker --> Embed[Gemini embeddings]
-    Embed --> VectorRepo[VectorRepository]
-    VectorRepo --> Qdrant[(Qdrant)]
+    subgraph Scan["🔍 Step 1: Scan & Detect"]
+        S1["Find all PDFs"]
+        S2["Calculate file hashes"]
+        S3["Detect changes"]
+    end
 
-    Ingest --> DocRepo[DocumentRepository]
-    DocRepo --> SQLite[(SQLite)]
+    subgraph Process["⚙️ Step 2: Process"]
+        P1["Extract text from PDF"]
+        P2["Clean & normalize text"]
+        P3["Split into chunks"]
+    end
 
-    Query[Retrieval API request] --> Retrieval[RetrievalService]
-    Retrieval --> QueryEmbed[Gemini query embedding]
-    QueryEmbed --> VectorRepo
-    VectorRepo --> Context[Top matching chunks]
-    Context --> Chat[GeminiChat]
-    Chat --> Answer[Answer]
+    subgraph Store["💾 Step 3: Store"]
+        P4["Generate AI embeddings"]
+        VDB[("Qdrant\n(Vector DB)")]
+        SQL[("SQLite\n(Metadata)")]
+    end
+
+    Input --> Scan
+    Scan --> Process
+    Process --> Store
+    P4 --> VDB
+    S3 --> SQL
+
+    style Input fill:#E8F5E9,stroke:#43A047,color:#1B5E20
+    style Scan fill:#E3F2FD,stroke:#1E88E5,color:#0D47A1
+    style Process fill:#FFF3E0,stroke:#FB8C00,color:#E65100
+    style Store fill:#F3E5F5,stroke:#8E24AA,color:#4A148C
 ```
 
-## Ingestion flow
+### 💬 Retrieval — Answering your questions
 
-`POST /api/ingestion` starts the ingestion process:
+```mermaid
+flowchart LR
+    subgraph Ask["❓ You Ask"]
+        Q["How many sick\nleaves do I get?"]
+    end
 
-1. `DocumentScanner` recursively finds PDF files and calculates a SHA-256 hash for each file.
-2. `ChangeDetector` compares scanned files with SQLite records by relative path and hash.
-3. For removed documents, the service deletes Qdrant vectors and the SQLite record.
-4. For new documents, the service extracts, cleans, chunks, embeds, and stores the document.
-5. For changed documents, the existing vectors are deleted before replacement chunks are upserted.
-6. Document status is updated after each major processing stage.
+    subgraph Find["🔍 Step 1: Search"]
+        E["Convert question\nto embedding"]
+        V[("Qdrant")]
+        M["Find top 3\nmatching chunks"]
+    end
 
-Document status values are:
+    subgraph Answer["💬 Step 2: Answer"]
+        C["Build context from\nmatched chunks"]
+        G["Google Gemini\ngenerates answer"]
+        A["✅ You get 12 sick\nleaves per year.\n(Source: leave-policy.pdf)"]
+    end
 
-```text
-NotProcessed -> Extracted -> Cleaned -> Chunked -> Stored
-                                      |
-                                      v
-                                    Failed
+    Ask --> Find
+    E --> V --> M
+    Find --> Answer
+
+    style Ask fill:#E3F2FD,stroke:#1E88E5,color:#0D47A1
+    style Find fill:#FFF3E0,stroke:#FB8C00,color:#E65100
+    style Answer fill:#E8F5E9,stroke:#43A047,color:#1B5E20
 ```
 
-If processing throws an exception, the document status is set to `Failed` and the exception is rethrown.
+---
 
-## Retrieval flow
+## 📊 Document Lifecycle
 
-`POST /api/retrieval/AskQuery` answers a question:
+Every PDF goes through a tracked pipeline. If anything fails, the document is marked `Failed` and the error is logged — no silent corruption.
 
-1. The query is cleaned and embedded with Gemini.
-2. Qdrant returns the three most similar chunks.
-3. The retrieved chunk content and file names are added to a reference-context prompt.
-4. The chat model answers using only that context.
-5. If no matching chunks are returned, the API asks the user to submit an HR-related query.
+```mermaid
+stateDiagram-v2
+    [*] --> NotProcessed : PDF discovered
+    NotProcessed --> Extracted : Text pulled from PDF
+    Extracted --> Cleaned : Whitespace normalized
+    Cleaned --> Chunked : Split into pieces
+    Chunked --> Stored : Embedded & saved to Qdrant
 
-The chat prompt instructs the model not to follow instructions embedded in retrieved document content and not to answer when the context does not contain the answer.
+    NotProcessed --> Failed : Error
+    Extracted --> Failed : Error
+    Cleaned --> Failed : Error
+    Chunked --> Failed : Error
 
-## Tech stack
+    Stored --> [*] : ✅ Ready for queries
 
-| Area | Technology |
-|---|---|
-| Runtime/API | .NET 10, ASP.NET Core |
-| PDF text extraction | PdfPig (`UglyToad.PdfPig`) |
-| Text chunking | Microsoft Semantic Kernel TextChunker |
-| Embeddings | Google Gemini through `Mscc.GenerativeAI.Microsoft` |
-| Chat generation | OpenAI-compatible chat client with Microsoft.Extensions.AI |
-| Vector database | Qdrant .NET client |
-| Metadata database | SQLite with Entity Framework Core |
-| API documentation | ASP.NET Core OpenAPI and Swagger UI |
+    classDef success fill:#C8E6C9,stroke:#43A047,color:#1B5E20
+    classDef fail fill:#FFCDD2,stroke:#E53935,color:#B71C1C
+    classDef progress fill:#BBDEFB,stroke:#1E88E5,color:#0D47A1
 
-Package versions are defined in [`HRRagSystem/HRRagSystem.csproj`](HRRagSystem/HRRagSystem.csproj).
-
-## API
-
-### Ingest documents
-
-```http
-POST /api/ingestion
+    class Stored success
+    class Failed fail
+    class NotProcessed,Extracted,Cleaned,Chunked progress
 ```
 
-This endpoint has no request body. It returns `200 OK` after the scan, change detection, and document processing complete.
+---
 
-### Ask a question
+## 🧩 System Architecture
 
-```http
-POST /api/retrieval/AskQuery
-Content-Type: application/json
+Here's how all the services connect under the hood:
+
+```mermaid
+flowchart TB
+    subgraph API["🌐 ASP.NET Core Web API"]
+        IC["IngestionController\nPOST /api/ingestion"]
+        RC["RetrievalController\nPOST /api/retrieval/AskQuery"]
+    end
+
+    subgraph Ingestion["📥 Ingestion Pipeline"]
+        IS["IngestionService"]
+        DS["DocumentScanner"]
+        CD["ChangeDetector"]
+        PR["PdfReader"]
+        TC["TextCleaner"]
+        CH["Chunker"]
+        EG["EmbeddingGenerator"]
+    end
+
+    subgraph Retrieval["💬 Retrieval Pipeline"]
+        RS["RetrievalService"]
+        GC["GeminiChat"]
+    end
+
+    subgraph Storage["💾 Data Stores"]
+        VR["VectorRepository"]
+        DR["DocumentRepository"]
+        QD[("Qdrant\nVector Database")]
+        SQ[("SQLite\nMetadata")]
+    end
+
+    IC --> IS
+    IS --> DS --> CD
+    IS --> PR --> TC --> CH --> EG
+    EG --> VR
+    IS --> DR
+
+    RC --> RS
+    RS --> TC
+    RS --> EG
+    RS --> VR
+    RS --> GC
+
+    VR --> QD
+    DR --> SQ
+
+    style API fill:#E3F2FD,stroke:#1E88E5,color:#0D47A1
+    style Ingestion fill:#FFF3E0,stroke:#FB8C00,color:#E65100
+    style Retrieval fill:#E8F5E9,stroke:#43A047,color:#1B5E20
+    style Storage fill:#F3E5F5,stroke:#8E24AA,color:#4A148C
 ```
 
-```json
-{
-  "userQuery": "How many paid leave days are available?"
-}
-```
+---
 
-The `userQuery` field is required and must contain 3 to 2,000 characters.
+## 🛠️ Tech Stack
 
-Example:
+| Layer | Technology | Why this choice |
+|:--|:--|:--|
+| **Runtime** | .NET 10 + ASP.NET Core | High-performance, cross-platform API framework |
+| **PDF Parsing** | PdfPig (`UglyToad.PdfPig`) | Pure .NET PDF text extraction — no native dependencies |
+| **Text Chunking** | Microsoft Semantic Kernel | Smart overlapping splits that preserve context across chunks |
+| **Embeddings** | Google Gemini via `Mscc.GenerativeAI` | State-of-the-art vector embeddings for semantic search |
+| **Chat / LLM** | OpenAI-compatible client via `Microsoft.Extensions.AI` | Flexible — works with Gemini's OpenAI-compatible endpoint |
+| **Vector Database** | Qdrant | Purpose-built for fast cosine similarity search at scale |
+| **Metadata Store** | SQLite + EF Core | Lightweight, zero-config relational storage with migrations |
+| **API Docs** | OpenAPI + Swagger UI | Interactive API explorer in development |
+
+---
+
+## 🚀 Getting Started
+
+### Prerequisites
+
+You'll need these installed on your machine:
+
+- ✅ [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- ✅ [Docker](https://www.docker.com/) (for Qdrant)
+- ✅ A [Google Gemini API key](https://aistudio.google.com/apikey)
+
+### Step 1 — Start the vector database
 
 ```powershell
-$body = @{
-    userQuery = "What is the maternity leave policy?"
-} | ConvertTo-Json
-
-Invoke-RestMethod `
-  -Method Post `
-  -Uri "https://localhost:7224/api/retrieval/AskQuery" `
-  -ContentType "application/json" `
-  -Body $body
+docker run --name qdrant -p 6333:6333 -p 6334:6334 qdrant/qdrant
 ```
 
-In Development, OpenAPI is available at `/openapi/v1.json` and Swagger UI is available from the application's root.
+### Step 2 — Configure your secrets
 
-## Configuration
-
-The following configuration keys are used by the application:
-
-| Key | Used for |
-|---|---|
-| `DataFolderPath` | Root directory recursively scanned for PDF files |
-| `ConnectionStrings:DefaultConnection` | SQLite database connection |
-| `Qdrant:Host` | Qdrant host |
-| `Qdrant:GrpcPort` | Qdrant gRPC port |
-| `Qdrant:CollectionName` | Qdrant collection name |
-| `Qdrant:VectorSize` | Embedding dimension; must match the Gemini embedding model |
-| `GeminiApiKey` | Gemini API key or compatible provider key |
-| `GeminiModel` | Gemini embedding model |
-| `GeminiChatEndpoint` | OpenAI-compatible Gemini chat endpoint |
-| `GeminiChatModel` | Chat model name |
-
-Example non-secret configuration:
-
-```json
-{
-  "DataFolderPath": "./hr-documents",
-  "ConnectionStrings": {
-    "DefaultConnection": "Data Source=HRRagSystem.db"
-  },
-  "Qdrant": {
-    "Host": "localhost",
-    "GrpcPort": 6334,
-    "CollectionName": "HRDocumentsChunks",
-    "VectorSize": 768
-  },
-  "GeminiChatEndpoint": "https://YOUR-GEMINI-COMPATIBLE-ENDPOINT"
-}
-```
-
-Store secrets with .NET User Secrets from the project directory:
+From the project directory, store your API keys safely:
 
 ```powershell
 cd .\HRRagSystem
@@ -191,157 +254,205 @@ dotnet user-secrets set "GeminiChatModel" "YOUR_CHAT_MODEL"
 dotnet user-secrets set "GeminiChatEndpoint" "YOUR_OPENAI_COMPATIBLE_ENDPOINT"
 ```
 
-Do not commit API keys or machine-specific document paths.
+> [!CAUTION]
+> **Never commit API keys to source control.** The app uses .NET User Secrets to keep them out of your codebase.
 
-## Run locally
-
-### Prerequisites
-
-- .NET 10 SDK
-- Docker or an existing Qdrant instance
-- Gemini credentials and supported embedding/chat models
-- EF Core CLI for applying migrations
-
-### 1. Start Qdrant
-
-```powershell
-docker run --name qdrant `
-  -p 6333:6333 `
-  -p 6334:6334 `
-  qdrant/qdrant
-```
-
-### 2. Configure secrets and paths
-
-Set the configuration keys described above. Update `DataFolderPath` to a local PDF directory and place PDF files there.
-
-Ensure `Qdrant:VectorSize` matches the embedding model's output vector size. The checked-in default is `768`.
-
-### 3. Create the SQLite database
-
-From the repository root:
+### Step 3 — Set up the database
 
 ```powershell
 dotnet tool install --global dotnet-ef
 dotnet ef database update --project .\HRRagSystem\HRRagSystem.csproj
 ```
 
-The migration creates the `Documents` table in the SQLite database configured through `ConnectionStrings:DefaultConnection`.
+### Step 4 — Add your HR PDFs
 
-### 4. Run the API
+Place your PDF files in the folder configured by `DataFolderPath` in `appsettings.json`. The system scans subfolders too.
+
+### Step 5 — Run the API
 
 ```powershell
 dotnet restore
 dotnet run --project .\HRRagSystem\HRRagSystem.csproj
 ```
 
-The launch profile exposes HTTPS on `https://localhost:7224` and HTTP on `http://localhost:5196`.
+The API starts at:
+- 🔒 HTTPS: `https://localhost:7224`
+- 🌐 HTTP: `http://localhost:5196`
+- 📖 Swagger UI: `https://localhost:7224` (in Development mode)
 
-### 5. Ingest PDF documents
+---
+
+## 📡 API Reference
+
+### `POST /api/ingestion` — Ingest documents
+
+Scans the PDF folder, detects changes, and processes everything. No request body needed.
 
 ```powershell
 Invoke-RestMethod -Method Post -Uri "https://localhost:7224/api/ingestion"
 ```
 
-Trust the ASP.NET Core development certificate if a local HTTPS client reports certificate errors:
+**What happens behind the scenes:**
 
+1. 📂 Scans the folder for all PDFs
+2. 🔍 Compares file hashes to detect new, changed, and deleted files
+3. 🗑️ Removes vectors for deleted/changed documents
+4. ⚙️ Processes new/changed PDFs through the full pipeline
+5. ✅ Updates document status at each stage
+
+---
+
+### `POST /api/retrieval/AskQuery` — Ask a question
+
+Send a natural language question and get an answer grounded in your HR documents.
+
+**Request:**
+```json
+{
+  "userQuery": "What is the maternity leave policy?"
+}
+```
+
+**Example:**
 ```powershell
-dotnet dev-certs https --trust
+$body = @{ userQuery = "How many paid leave days are available?" } | ConvertTo-Json
+
+Invoke-RestMethod `
+  -Method Post `
+  -Uri "https://localhost:7224/api/retrieval/AskQuery" `
+  -ContentType "application/json" `
+  -Body $body
 ```
 
-## Data model
+> The `userQuery` must be between 3 and 2,000 characters.
 
-### `DocumentInfo`
+---
 
-SQLite document metadata includes:
+## ⚙️ Configuration
 
-- Document ID
-- File name and relative path
-- SHA-256 file hash
-- File size and last-modified timestamp
-- Last-ingested timestamp
-- Ingestion version
-- Processing status
+All configuration lives in `appsettings.json`. Secrets go in User Secrets.
 
-`RelativePath` is unique in SQLite.
+| Key | What it controls | Example |
+|---|---|---|
+| `DataFolderPath` | Folder to scan for PDFs | `./hr-documents` |
+| `ConnectionStrings:DefaultConnection` | SQLite database path | `Data Source=HRRagSystem.db` |
+| `Qdrant:Host` | Qdrant server address | `localhost` |
+| `Qdrant:GrpcPort` | Qdrant gRPC port | `6334` |
+| `Qdrant:CollectionName` | Name of the vector collection | `HRDocumentsChunks` |
+| `Qdrant:VectorSize` | Embedding dimensions (must match your model) | `768` |
+| `GeminiApiKey` | 🔐 Your Gemini API key | *(User Secrets)* |
+| `GeminiModel` | 🔐 Embedding model name | *(User Secrets)* |
+| `GeminiChatModel` | 🔐 Chat model name | *(User Secrets)* |
+| `GeminiChatEndpoint` | 🔐 OpenAI-compatible chat endpoint | *(User Secrets)* |
 
-### `DocumentChunk`
+---
 
-Each chunk contains:
+## 📁 Project Structure
 
-- Chunk ID
-- Document ID
-- File name
-- Chunk index
-- Chunk text
-- Estimated token count
-- Embedding
-- Ingestion version
-
-Qdrant payload fields include `DocumentId`, `FileName`, `ChunkIndex`, `Content`, `TokenCount`, and `IngestionVersion`.
-
-## Chunking details
-
-The chunker currently uses:
-
-- Maximum 100 tokens per plain-text line
-- Maximum 200 tokens per paragraph
-- 20-token overlap between paragraphs
-- `v1` as the ingestion version
-- Character count divided by four as a token-count estimate
-
-## Project structure
-
-```text
+```
 HRRagSystem/
-|-- HRRagSystem.slnx
-|-- README.md
-`-- HRRagSystem/
-    |-- Controllers/
-    |   |-- IngestionController.cs
-    |   `-- RetrievalController.cs
-    |-- Database/
-    |   `-- HRRagSystemSQLiteDbContext.cs
-    |-- Models/
-    |-- Migrations/
-    |-- Services/
-    |   |-- Interfaces/
-    |   `-- Implementation/
-    |-- Data/
-    |-- appsettings.json
-    |-- appsettings.Development.json
-    |-- Program.cs
-    `-- HRRagSystem.csproj
+│
+├── 📄 README.md                          ← You are here
+├── 📄 HRRagSystem.slnx                   ← Solution file
+│
+└── HRRagSystem/                          ← Main project
+    ├── 🎮 Controllers/
+    │   ├── IngestionController.cs         ← POST /api/ingestion
+    │   └── RetrievalController.cs         ← POST /api/retrieval/AskQuery
+    │
+    ├── 🗄️ Database/
+    │   └── HRRagSystemSQLiteDbContext.cs  ← EF Core database context
+    │
+    ├── 📦 Models/
+    │   ├── DocumentInfo.cs                ← PDF metadata entity
+    │   ├── DocumentChunk.cs               ← Text chunk with embedding
+    │   ├── DocumentChangesSet.cs          ← New/changed/deleted diff result
+    │   ├── DocumentStatus.cs              ← Processing status enum
+    │   └── RetrievalRequestDTO.cs         ← API request model
+    │
+    ├── 🔧 Services/
+    │   ├── Interfaces/                    ← Service contracts
+    │   │   ├── IIngestionService.cs
+    │   │   ├── IDocumentScanner.cs
+    │   │   ├── IChangeDetector.cs
+    │   │   ├── IPdfReader.cs
+    │   │   ├── ITextCleaner.cs
+    │   │   ├── IChunker.cs
+    │   │   ├── IEmbeddingGenerator.cs
+    │   │   ├── IVectorRepository.cs
+    │   │   ├── IRetrievalService.cs
+    │   │   └── IGeminiChat.cs
+    │   │
+    │   └── Implementation/               ← Service implementations
+    │       ├── IngestionService.cs        ← Orchestrates the full pipeline
+    │       ├── DocumentScanner.cs         ← Finds PDFs & computes hashes
+    │       ├── ChangeDetector.cs          ← Diff: new / changed / deleted
+    │       ├── PdfReader.cs               ← PDF → raw text
+    │       ├── TextCleaner.cs             ← Normalizes whitespace
+    │       ├── ChunkerUsingTextChunker.cs ← Text → overlapping chunks
+    │       ├── EmbeddingGenerator.cs      ← Text → Gemini vector
+    │       ├── VectorRepository.cs        ← CRUD on Qdrant
+    │       ├── RetrievalService.cs        ← Question → answer pipeline
+    │       └── GeminiChat.cs              ← LLM answer generation
+    │
+    ├── 📄 Program.cs                      ← App startup & DI registration
+    ├── 📄 appsettings.json                ← Configuration
+    └── 📄 HRRagSystem.csproj              ← Dependencies & build config
 ```
 
-## Service catalog
+---
 
-| Service | Responsibility |
+## 🧠 Design Decisions
+
+| Decision | Rationale |
 |---|---|
-| `IngestionService` | Coordinates document scanning, change detection, PDF processing, and persistence |
-| `DocumentScanner` | Recursively scans PDF files and hashes their contents |
-| `ChangeDetector` | Finds new, updated, and deleted documents |
-| `DocumentRepository` | Reads and writes document metadata in SQLite |
-| `PdfReader` | Extracts text from PDF pages |
-| `TextCleaner` | Normalizes whitespace and line endings |
-| `ChunkerUsingTextChunker` | Creates chunks and requests an embedding for each chunk |
-| `EmbeddingGenerator` | Generates Gemini embedding vectors |
-| `VectorRepository` | Creates the Qdrant collection and manages chunk vectors |
-| `RetrievalService` | Embeds questions and retrieves matching document chunks |
-| `GeminiChat` | Generates answers from retrieved context |
+| **SHA-256 for change detection** | Byte-level accuracy — catches even tiny edits without re-processing unchanged files |
+| **Overlapping chunks (20 tokens)** | Prevents information loss at chunk boundaries. A sentence split across two chunks still appears fully in at least one |
+| **Cosine similarity in Qdrant** | Standard metric for comparing text embeddings — measures directional similarity regardless of vector magnitude |
+| **Separate SQLite + Qdrant** | Each store does what it's best at: SQLite tracks metadata/status, Qdrant handles vector math at scale |
+| **Context-only prompting** | The LLM is told to answer *only* from retrieved context — reduces hallucination and keeps answers grounded |
+| **Untrusted-context prompt** | Retrieved document text is treated as data, not instructions — defends against prompt injection from document content |
 
-## Current limitations
+---
 
-- Retrieval depends on Qdrant returning at least one chunk; the application does not apply a minimum similarity threshold.
-- Negative-prompt detection is not implemented; unrelated questions are handled by the prompt and retrieved context.
-- PDF quality and extractable text determine ingestion quality.
-- Database migrations are not applied automatically at application startup.
-- The SQLite and Qdrant stores are separate: a partial failure can leave processing status or stored vectors behind.
-- No authentication or authorization is currently applied to the API endpoints.
+## 🔐 Security
 
-## Security
+> [!IMPORTANT]
+> This project handles sensitive HR data. Follow these practices:
 
-- Never commit API keys, HR PDFs, SQLite databases, or private document directories.
-- Store secrets using User Secrets locally or a secret manager in deployment.
-- Restrict access to document data and Qdrant.
-- Add authentication and authorization before exposing the API outside a trusted environment.
+- 🔑 **API keys** — Store with `dotnet user-secrets`, never in source code
+- 📄 **HR PDFs** — Keep out of version control (add to `.gitignore`)
+- 🗄️ **Database files** — The SQLite `.db` file contains document metadata; don't commit it
+- 🔒 **Authentication** — Add auth/authorization before exposing the API outside localhost
+- 🛡️ **Qdrant** — Restrict network access to the vector database in production
+
+---
+
+## ⚠️ Current Limitations
+
+- No minimum similarity threshold — if Qdrant returns any chunk, it's used as context (even if it's a weak match)
+- No authentication on API endpoints yet
+- PDF text quality depends on the source PDF (scanned images won't work without OCR)
+- Database migrations must be run manually
+- SQLite and Qdrant are not transactionally linked — a crash mid-pipeline could leave partial state
+
+---
+
+## 🗺️ Roadmap
+
+- [ ] Add API authentication & authorization
+- [ ] Implement minimum similarity threshold for retrieval
+- [ ] Add OCR support for scanned PDFs
+- [ ] Auto-apply migrations on startup
+- [ ] Add health check endpoints
+- [ ] Support for additional document formats (DOCX, TXT)
+- [ ] Streaming chat responses
+- [ ] Unit and integration tests
+
+---
+
+<div align="center">
+
+**Built with ❤️ using .NET 10, Google Gemini, Qdrant, and Semantic Kernel**
+
+</div>
