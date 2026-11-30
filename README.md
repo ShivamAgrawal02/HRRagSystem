@@ -1,8 +1,8 @@
 # HR RAG System
 
 <p align="center">
-  <strong>Document ingestion foundation for semantic search over HR PDFs</strong><br>
-  Built with .NET 10, Google Gemini embeddings, SQLite, and Qdrant.
+  <strong>Retrieval-augmented question answering for HR PDF documents</strong><br>
+  Built with .NET 10, Google Gemini, SQLite, and Qdrant.
 </p>
 
 <p align="center">
@@ -10,292 +10,338 @@
   <img alt="ASP.NET Core" src="https://img.shields.io/badge/ASP.NET_Core-Web_API-512BD4?logo=dotnet&logoColor=white">
   <img alt="Qdrant" src="https://img.shields.io/badge/Vector_DB-Qdrant-DC244C">
   <img alt="SQLite" src="https://img.shields.io/badge/Metadata-SQLite-003B57?logo=sqlite&logoColor=white">
-  <img alt="Google Gemini" src="https://img.shields.io/badge/Embeddings-Google_Gemini-4285F4?logo=google&logoColor=white">
+  <img alt="Gemini" src="https://img.shields.io/badge/AI-Google_Gemini-4285F4?logo=google&logoColor=white">
 </p>
 
-Finding the right detail in a collection of HR policies starts with getting those documents into a form an application can work with. HR RAG System handles that first step: it scans a folder of PDFs, notices what has changed since the last run, extracts and prepares the text, and stores each chunk with a Google Gemini embedding in Qdrant. SQLite keeps the document record and its processing status.
+HR RAG System scans a directory of HR PDFs, detects document changes, extracts and chunks their text, creates Gemini embeddings, and stores the chunks in Qdrant. SQLite records document metadata and ingestion status.
 
-The project is intentionally focused on ingestion today. It gives you a foundation for semantic retrieval, while the public retrieval and chat API still needs to be built.
+The application also exposes a retrieval endpoint that embeds a user's question, finds similar document chunks in Qdrant, and sends the retrieved context to a Gemini-compatible chat model for an answer.
 
-> **Current scope:** The working API endpoint triggers document ingestion. A Qdrant similarity-search method exists in `VectorRepository`, but the retrieval controller and retrieval service are currently empty and are not registered in dependency injection. This repository does not yet expose a question-answering/chat API.
+## Features
 
-## At a glance
+- Recursively scans a configured folder for PDF files.
+- Uses SHA-256 hashes to detect new, changed, and removed documents.
+- Extracts PDF text with PdfPig.
+- Normalizes text and creates overlapping chunks with Microsoft Semantic Kernel.
+- Generates embeddings with Google Gemini.
+- Stores chunk vectors and source metadata in Qdrant.
+- Tracks documents and ingestion progress in SQLite.
+- Cleans old vectors when a document is changed or removed.
+- Answers HR questions from retrieved document context.
+- Provides Swagger UI and an OpenAPI document in Development.
 
-- Recursively scans a configured directory and uses SHA-256 hashes to spot new, changed, and removed PDFs.
-- Extracts PDF text, tidies it, then splits it into overlapping chunks.
-- Generates a Gemini embedding for each chunk and stores the vectors and chunk text in Qdrant.
-- Saves document metadata and processing progress in SQLite, including a `Failed` status when processing throws an error.
-- Starts ingestion through `POST /api/ingestion`.
-
-## Architecture at a glance
-
-The API is the entry point, but the ingestion service does the coordinating. SQLite answers “what did we process before?” while Qdrant holds the chunk vectors that can later support semantic search.
-
-```mermaid
-flowchart TB
-	User[You or an API client] -->|POST /api/ingestion| API[ASP.NET Core API]
-	API --> Ingest[IngestionService]
-
-	subgraph Source[Document source]
-		PDFs[HR policy PDFs]
-	end
-
-	subgraph Prep[Prepare each new or changed document]
-		Reader[PdfReader<br/>extract text]
-		Cleaner[TextCleaner<br/>normalize text]
-		Chunker[ChunkerUsingTextChunker<br/>split into chunks]
-		Embedder[EmbeddingGenerator]
-		Gemini[Google Gemini<br/>embedding model]
-		Reader --> Cleaner --> Chunker --> Embedder --> Gemini
-		Gemini -->|vector| Embedder
-	end
-
-	subgraph Stores[Storage]
-		Docs[DocumentRepository]
-		SQLite[(SQLite<br/>document metadata + status)]
-		Vectors[VectorRepository]
-		Qdrant[(Qdrant<br/>embeddings + chunk payloads)]
-	end
-
-	Ingest --> Scanner[DocumentScanner<br/>find PDFs + hash files]
-	PDFs --> Scanner
-	Scanner -->|scanned files| Ingest
-	Ingest --> Docs
-	Docs <--> SQLite
-	Docs -->|existing records| Ingest
-	Ingest --> Detector[ChangeDetector<br/>compare paths + hashes]
-	Detector -->|new, changed, removed| Ingest
-	Ingest --> Reader
-	Ingest -->|save status checkpoints| Docs
-	Chunker --> Vectors
-	Vectors --> Qdrant
-	Ingest -->|delete vectors for changed/removed docs| Vectors
-
-	classDef actor fill:#fff3bf,stroke:#e67700,color:#402100,stroke-width:2px;
-	classDef api fill:#e5dbff,stroke:#7048e8,color:#2b1a59,stroke-width:2px;
-	classDef service fill:#d3f9d8,stroke:#2b8a3e,color:#13351a,stroke-width:2px;
-	classDef ai fill:#d0ebff,stroke:#1971c2,color:#102a43,stroke-width:2px;
-	classDef storage fill:#ffe8cc,stroke:#d9480f,color:#421000,stroke-width:2px;
-	class User,PDFs actor;
-	class API api;
-	class Ingest,Scanner,Detector,Reader,Cleaner,Chunker,Embedder,Docs,Vectors service;
-	class Gemini ai;
-	class SQLite,Qdrant storage;
-```
-
-## What happens during ingestion?
-
-This second view follows one ingestion request from start to finish, including the status updates saved along the way.
+## Architecture
 
 ```mermaid
-flowchart TD
-	Start([POST /api/ingestion]) --> Scan[Scan PDF folder<br/>calculate SHA-256 hashes]
-	Scan --> Compare[Compare paths and hashes<br/>with SQLite records]
-	Compare --> Changes{What changed?}
+flowchart LR
+    PDFs[HR PDF documents] --> Scan[DocumentScanner]
+    Scan --> Detect[ChangeDetector]
+    Detect --> Ingest[IngestionService]
 
-	Changes -->|No change| Skip[Leave existing record and vectors as-is]
-	Changes -->|Removed| Delete[Delete document vectors<br/>and SQLite record]
-	Changes -->|New or changed| Begin[Save status: NotProcessed]
+    Ingest --> Reader[PdfReader]
+    Reader --> Cleaner[TextCleaner]
+    Cleaner --> Chunker[ChunkerUsingTextChunker]
+    Chunker --> Embed[Gemini embeddings]
+    Embed --> VectorRepo[VectorRepository]
+    VectorRepo --> Qdrant[(Qdrant)]
 
-	Begin --> Extract[Extract PDF text]
-	Extract --> S1[Save status: Extracted]
-	S1 --> Clean[Normalize text]
-	Clean --> S2[Save status: Cleaned]
-	S2 --> Chunk[Create overlapping chunks<br/>and generate embeddings]
-	Chunk --> S3[Save status: Chunked]
-	S3 --> IsUpdate{Was this document<br/>already indexed?}
-	IsUpdate -->|Yes| RemoveOld[Remove its old Qdrant vectors]
-	IsUpdate -->|No| Upsert
-	RemoveOld --> Upsert[Upsert chunk vectors and payloads]
-	Upsert --> Done[Save status: Stored<br/>set LastIngestedAtUtc]
+    Ingest --> DocRepo[DocumentRepository]
+    DocRepo --> SQLite[(SQLite)]
 
-	Extract -. processing error .-> Failed[Save status: Failed<br/>then rethrow the error]
-	Clean -. processing error .-> Failed
-	Chunk -. processing error .-> Failed
-	RemoveOld -. processing error .-> Failed
-	Upsert -. processing error .-> Failed
-
-	classDef start fill:#fff3bf,stroke:#e67700,color:#402100,stroke-width:2px;
-	classDef work fill:#d0ebff,stroke:#1971c2,color:#102a43,stroke-width:2px;
-	classDef status fill:#d3f9d8,stroke:#2b8a3e,color:#13351a,stroke-width:2px;
-	classDef choice fill:#f3d9fa,stroke:#9c36b5,color:#35113f,stroke-width:2px;
-	classDef cleanup fill:#ffe8cc,stroke:#d9480f,color:#421000,stroke-width:2px;
-	classDef failure fill:#ffe3e3,stroke:#c92a2a,color:#4a1010,stroke-width:2px;
-	class Start start;
-	class Scan,Compare,Extract,Clean,Chunk,Upsert work;
-	class S1,S2,S3,Done status;
-	class Changes,IsUpdate choice;
-	class Skip,Delete,RemoveOld cleanup;
-	class Failed failure;
+    Query[Retrieval API request] --> Retrieval[RetrievalService]
+    Retrieval --> QueryEmbed[Gemini query embedding]
+    QueryEmbed --> VectorRepo
+    VectorRepo --> Context[Top matching chunks]
+    Context --> Chat[GeminiChat]
+    Chat --> Answer[Answer]
 ```
 
-The statuses in the diagram are values from `DocumentStatus`: `NotProcessed`, `Extracted`, `Cleaned`, `Chunked`, `Stored`, and `Failed`. The dashed red connections illustrate the shared failure path: an error anywhere in per-document processing is recorded as `Failed` and rethrown. Documents that are unchanged are not reprocessed; for changed documents, old Qdrant vectors are removed before the replacement chunks are written.
+## Ingestion flow
+
+`POST /api/ingestion` starts the ingestion process:
+
+1. `DocumentScanner` recursively finds PDF files and calculates a SHA-256 hash for each file.
+2. `ChangeDetector` compares scanned files with SQLite records by relative path and hash.
+3. For removed documents, the service deletes Qdrant vectors and the SQLite record.
+4. For new documents, the service extracts, cleans, chunks, embeds, and stores the document.
+5. For changed documents, the existing vectors are deleted before replacement chunks are upserted.
+6. Document status is updated after each major processing stage.
+
+Document status values are:
+
+```text
+NotProcessed -> Extracted -> Cleaned -> Chunked -> Stored
+                                      |
+                                      v
+                                    Failed
+```
+
+If processing throws an exception, the document status is set to `Failed` and the exception is rethrown.
+
+## Retrieval flow
+
+`POST /api/retrieval/AskQuery` answers a question:
+
+1. The query is cleaned and embedded with Gemini.
+2. Qdrant returns the three most similar chunks.
+3. The retrieved chunk content and file names are added to a reference-context prompt.
+4. The chat model answers using only that context.
+5. If no matching chunks are returned, the API asks the user to submit an HR-related query.
+
+The chat prompt instructs the model not to follow instructions embedded in retrieved document content and not to answer when the context does not contain the answer.
 
 ## Tech stack
 
-| Area | Technology | Use in this project |
-|---|---|---|
-| Runtime and web framework | .NET 10, ASP.NET Core | HTTP API, dependency injection, configuration, and hosting |
-| API description | ASP.NET Core OpenAPI, Swagger UI | OpenAPI document and development-time API UI |
-| Metadata persistence | SQLite, Entity Framework Core | Document records, file hashes, and change tracking |
-| Vector database | Qdrant .NET client | Collection management and chunk-vector storage; includes a similarity-query method |
-| Embedding provider | Google Gemini through `Mscc.GenerativeAI.Microsoft` | Generates vectors for document chunks |
-| Text chunking | `Microsoft.SemanticKernel` TextChunker | Splits cleaned document text into chunks with overlap |
-| PDF extraction | `UglyToad.PdfPig` | Reads text from PDF pages |
-| Additional package | `sqlite-vec` | Referenced by the project; the current ingestion implementation writes vectors to Qdrant |
-
-Package versions are maintained in [`HRRagSystem/HRRagSystem.csproj`](HRRagSystem/HRRagSystem.csproj).
-
-## Service catalog
-
-| Service | Responsibility |
+| Area | Technology |
 |---|---|
-| `IngestionService` (`IIngestionService`) | Orchestrates scanning and change detection, then processes new or changed PDFs. It saves each document's status as it moves through extraction, cleaning, chunking, and storage; processing errors are recorded as `Failed` and rethrown. |
-| `DocumentScanner` (`IDocumentScanner`) | Recursively finds PDF files under the configured data directory and returns file metadata, relative paths, SHA-256 hashes, and an initial `NotProcessed` status. |
-| `ChangeDetector` (`IChangeDetector`) | Compares scanned documents against database records by relative path and hash; returns new, updated, and deleted document sets. |
-| `PdfReader` (`IPdfReader`) | Extracts text from each page of a PDF using PdfPig. |
-| `TextCleaner` (`ITextCleaner`) | Normalizes line endings, repeated spaces/tabs, and excessive blank lines in extracted text. |
-| `ChunkerUsingTextChunker` (`IChunker`) | Uses Semantic Kernel's `TextChunker` to split text into chunks, estimates token counts, attaches document metadata, and requests an embedding per chunk. Current limits are configured in the class (100 tokens per line, 200 tokens per paragraph, 20-token overlap). |
-| `EmbeddingGenerator` (`IEmbeddingGenerator`) | Calls the configured Gemini embedding model and returns the generated `float[]` vector. |
-| `DocumentRepository` (`IDocumentRepository`) | Reads, upserts, and deletes document records through the EF Core SQLite context. The ingestion service uses it to persist status checkpoints and the last-ingested timestamp. |
-| `VectorRepository` (`IVectorRepository`) | Ensures the Qdrant collection exists, upserts chunk vectors and payloads, removes vectors by document ID, and provides a similarity-query method. That query is not currently exposed by an API endpoint. |
-| `HRRagSystemSQLiteDbContext` | Defines the SQLite `Documents` set and document key/required-field/unique-relative-path rules. |
+| Runtime/API | .NET 10, ASP.NET Core |
+| PDF text extraction | PdfPig (`UglyToad.PdfPig`) |
+| Text chunking | Microsoft Semantic Kernel TextChunker |
+| Embeddings | Google Gemini through `Mscc.GenerativeAI.Microsoft` |
+| Chat generation | OpenAI-compatible chat client with Microsoft.Extensions.AI |
+| Vector database | Qdrant .NET client |
+| Metadata database | SQLite with Entity Framework Core |
+| API documentation | ASP.NET Core OpenAPI and Swagger UI |
 
-### Dependency injection lifetimes
-
-`Program.cs` registers the document-processing and repository services as scoped. `EmbeddingGenerator` and `QdrantClient` are singletons; the EF Core DbContext is registered using `AddDbContext`.
+Package versions are defined in [`HRRagSystem/HRRagSystem.csproj`](HRRagSystem/HRRagSystem.csproj).
 
 ## API
 
-### Trigger document ingestion
+### Ingest documents
 
 ```http
 POST /api/ingestion
 ```
 
-No request body is required. The endpoint awaits `PerformIngestAsync` and returns `200 OK` when ingestion completes. Cancellation is passed through the request pipeline.
+This endpoint has no request body. It returns `200 OK` after the scan, change detection, and document processing complete.
 
-There is no retrieval or chat route yet. Although `VectorRepository` has a similarity-query method, the retrieval controller and service are placeholders and are not registered in `Program.cs`.
+### Ask a question
 
-In Development, the app maps the OpenAPI specification at `/openapi/v1.json` and enables Swagger UI. Check the URL printed by `dotnet run` for the local host and port.
+```http
+POST /api/retrieval/AskQuery
+Content-Type: application/json
+```
+
+```json
+{
+  "userQuery": "How many paid leave days are available?"
+}
+```
+
+The `userQuery` field is required and must contain 3 to 2,000 characters.
+
+Example:
+
+```powershell
+$body = @{
+    userQuery = "What is the maternity leave policy?"
+} | ConvertTo-Json
+
+Invoke-RestMethod `
+  -Method Post `
+  -Uri "https://localhost:7224/api/retrieval/AskQuery" `
+  -ContentType "application/json" `
+  -Body $body
+```
+
+In Development, OpenAPI is available at `/openapi/v1.json` and Swagger UI is available from the application's root.
 
 ## Configuration
 
-The application reads configuration from its JSON settings and the standard .NET configuration providers. Relevant keys:
+The following configuration keys are used by the application:
 
-| Key | Purpose |
+| Key | Used for |
 |---|---|
-| `DataFolderPath` | Root directory to scan recursively for PDF files. |
-| `ConnectionStrings:DefaultConnection` | SQLite connection string. |
-| `Qdrant:Host` | Qdrant host name. |
-| `Qdrant:GrpcPort` | Qdrant gRPC port. |
-| `Qdrant:CollectionName` | Vector collection name. |
-| `Qdrant:VectorSize` | Expected vector dimension; must match the configured Gemini embedding model. |
-| `GeminiApiKey` | Gemini API credential. Supply as a secret, not a committed value. |
-| `GeminiModel` | Embedding model identifier used by the embedding generator. |
+| `DataFolderPath` | Root directory recursively scanned for PDF files |
+| `ConnectionStrings:DefaultConnection` | SQLite database connection |
+| `Qdrant:Host` | Qdrant host |
+| `Qdrant:GrpcPort` | Qdrant gRPC port |
+| `Qdrant:CollectionName` | Qdrant collection name |
+| `Qdrant:VectorSize` | Embedding dimension; must match the Gemini embedding model |
+| `GeminiApiKey` | Gemini API key or compatible provider key |
+| `GeminiModel` | Gemini embedding model |
+| `GeminiChatEndpoint` | OpenAI-compatible Gemini chat endpoint |
+| `GeminiChatModel` | Chat model name |
 
-Example configuration shape (use your own paths and valid model settings):
+Example non-secret configuration:
 
 ```json
 {
   "DataFolderPath": "./hr-documents",
   "ConnectionStrings": {
-	"DefaultConnection": "Data Source=HRRagSystem.db"
+    "DefaultConnection": "Data Source=HRRagSystem.db"
   },
   "Qdrant": {
-	"Host": "localhost",
-	"GrpcPort": 6334,
-	"CollectionName": "HRDocumentsChunks",
-	"VectorSize": 768
-  }
+    "Host": "localhost",
+    "GrpcPort": 6334,
+    "CollectionName": "HRDocumentsChunks",
+    "VectorSize": 768
+  },
+  "GeminiChatEndpoint": "https://YOUR-GEMINI-COMPATIBLE-ENDPOINT"
 }
 ```
 
-The Gemini settings are intentionally not included in this JSON sample. Configure them with User Secrets or environment variables. For example, from the `HRRagSystem` project directory:
+Store secrets with .NET User Secrets from the project directory:
 
 ```powershell
-dotnet user-secrets set "GeminiApiKey" "YOUR_GEMINI_API_KEY"
+cd .\HRRagSystem
+dotnet user-secrets set "GeminiApiKey" "YOUR_API_KEY"
 dotnet user-secrets set "GeminiModel" "YOUR_EMBEDDING_MODEL"
+dotnet user-secrets set "GeminiChatModel" "YOUR_CHAT_MODEL"
+dotnet user-secrets set "GeminiChatEndpoint" "YOUR_OPENAI_COMPATIBLE_ENDPOINT"
 ```
 
-The checked-in `appsettings.json` currently contains a machine-specific `DataFolderPath`; replace it with a path appropriate to your environment. Do not commit credentials or confidential HR files.
+Do not commit API keys or machine-specific document paths.
 
 ## Run locally
 
 ### Prerequisites
 
 - .NET 10 SDK
-- A Google Gemini API key and a supported embedding model
-- Qdrant running and reachable at the configured gRPC host/port
+- Docker or an existing Qdrant instance
+- Gemini credentials and supported embedding/chat models
+- EF Core CLI for applying migrations
 
 ### 1. Start Qdrant
 
-For local development with Docker:
-
 ```powershell
-docker run --name qdrant -p 6333:6333 -p 6334:6334 qdrant/qdrant
+docker run --name qdrant `
+  -p 6333:6333 `
+  -p 6334:6334 `
+  qdrant/qdrant
 ```
 
-### 2. Configure the application
+### 2. Configure secrets and paths
 
-Set `DataFolderPath`, the SQLite connection string, and Qdrant settings in local configuration. Configure `GeminiApiKey` and `GeminiModel` using User Secrets as shown above. Confirm `Qdrant:VectorSize` matches the chosen embedding model output dimensions.
+Set the configuration keys described above. Update `DataFolderPath` to a local PDF directory and place PDF files there.
 
-### 3. Restore and run
+Ensure `Qdrant:VectorSize` matches the embedding model's output vector size. The checked-in default is `768`.
+
+### 3. Create the SQLite database
 
 From the repository root:
+
+```powershell
+dotnet tool install --global dotnet-ef
+dotnet ef database update --project .\HRRagSystem\HRRagSystem.csproj
+```
+
+The migration creates the `Documents` table in the SQLite database configured through `ConnectionStrings:DefaultConnection`.
+
+### 4. Run the API
 
 ```powershell
 dotnet restore
 dotnet run --project .\HRRagSystem\HRRagSystem.csproj
 ```
 
-### 4. Ingest documents
+The launch profile exposes HTTPS on `https://localhost:7224` and HTTP on `http://localhost:5196`.
 
-Call the API route using the base URL printed in the console:
+### 5. Ingest PDF documents
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri "https://localhost:<port>/api/ingestion"
+Invoke-RestMethod -Method Post -Uri "https://localhost:7224/api/ingestion"
 ```
 
-For local HTTPS development, trust the .NET development certificate if your client reports a certificate error.
+Trust the ASP.NET Core development certificate if a local HTTPS client reports certificate errors:
 
-## Data model overview
+```powershell
+dotnet dev-certs https --trust
+```
 
-- **`DocumentInfo`** is the SQLite document record: ID, file name, relative path, hash, file size, timestamps, ingestion version, and status.
-- **`DocumentChunk`** is the unit indexed in Qdrant: chunk ID, document ID, file name, chunk index, text content, estimated token count, embedding, and ingestion version.
-- Qdrant payloads include the document ID, file name, chunk index, content, token count, and ingestion version, enabling results to be associated with their source document.
+## Data model
 
-`DocumentStatus` tracks ingestion progress: `NotProcessed` → `Extracted` → `Cleaned` → `Chunked` → `Stored`. If processing a document fails, the service records `Failed` before rethrowing the error. A successfully stored document also gets a refreshed `LastIngestedAtUtc` timestamp.
+### `DocumentInfo`
 
-## Project layout
+SQLite document metadata includes:
+
+- Document ID
+- File name and relative path
+- SHA-256 file hash
+- File size and last-modified timestamp
+- Last-ingested timestamp
+- Ingestion version
+- Processing status
+
+`RelativePath` is unique in SQLite.
+
+### `DocumentChunk`
+
+Each chunk contains:
+
+- Chunk ID
+- Document ID
+- File name
+- Chunk index
+- Chunk text
+- Estimated token count
+- Embedding
+- Ingestion version
+
+Qdrant payload fields include `DocumentId`, `FileName`, `ChunkIndex`, `Content`, `TokenCount`, and `IngestionVersion`.
+
+## Chunking details
+
+The chunker currently uses:
+
+- Maximum 100 tokens per plain-text line
+- Maximum 200 tokens per paragraph
+- 20-token overlap between paragraphs
+- `v1` as the ingestion version
+- Character count divided by four as a token-count estimate
+
+## Project structure
 
 ```text
 HRRagSystem/
-├── HRRagSystem.slnx
-├── README.md
-└── HRRagSystem/
-	├── Controllers/          # HTTP API controllers
-	├── Database/             # EF Core SQLite DbContext
-	├── Migrations/           # EF Core migrations and model snapshot
-	├── Models/                # Document and chunk models
-	├── Services/
-	│   ├── Interfaces/       # Service contracts
-	│   └── Implementation/   # Ingestion and persistence services
-	├── Data/                  # Configured PDF input folder (keep private PDFs out of Git)
-	├── Program.cs             # Dependency injection and API pipeline
-	├── HRRagSystem.csproj
-	└── appsettings*.json
+|-- HRRagSystem.slnx
+|-- README.md
+`-- HRRagSystem/
+    |-- Controllers/
+    |   |-- IngestionController.cs
+    |   `-- RetrievalController.cs
+    |-- Database/
+    |   `-- HRRagSystemSQLiteDbContext.cs
+    |-- Models/
+    |-- Migrations/
+    |-- Services/
+    |   |-- Interfaces/
+    |   `-- Implementation/
+    |-- Data/
+    |-- appsettings.json
+    |-- appsettings.Development.json
+    |-- Program.cs
+    `-- HRRagSystem.csproj
 ```
 
-## Current limitations and next steps
+## Service catalog
 
-- The retrieval controller, retrieval service, and retrieval interface are placeholders. Similarity search exists at the vector repository layer but is not exposed as an HTTP endpoint.
-- There is no LLM answer-generation/chat flow in the current API.
-- The configured embedding size must be compatible with the selected Gemini embedding model and the Qdrant collection.
-- Ingestion is started by an API request; no background schedule is configured.
+| Service | Responsibility |
+|---|---|
+| `IngestionService` | Coordinates document scanning, change detection, PDF processing, and persistence |
+| `DocumentScanner` | Recursively scans PDF files and hashes their contents |
+| `ChangeDetector` | Finds new, updated, and deleted documents |
+| `DocumentRepository` | Reads and writes document metadata in SQLite |
+| `PdfReader` | Extracts text from PDF pages |
+| `TextCleaner` | Normalizes whitespace and line endings |
+| `ChunkerUsingTextChunker` | Creates chunks and requests an embedding for each chunk |
+| `EmbeddingGenerator` | Generates Gemini embedding vectors |
+| `VectorRepository` | Creates the Qdrant collection and manages chunk vectors |
+| `RetrievalService` | Embeds questions and retrieves matching document chunks |
+| `GeminiChat` | Generates answers from retrieved context |
+
+## Current limitations
+
+- Retrieval depends on Qdrant returning at least one chunk; the application does not apply a minimum similarity threshold.
+- Negative-prompt detection is not implemented; unrelated questions are handled by the prompt and retrieved context.
+- PDF quality and extractable text determine ingestion quality.
+- Database migrations are not applied automatically at application startup.
+- The SQLite and Qdrant stores are separate: a partial failure can leave processing status or stored vectors behind.
+- No authentication or authorization is currently applied to the API endpoints.
 
 ## Security
 
-- Keep Gemini credentials in .NET User Secrets or a secure environment-specific secret store.
-- Avoid committing real employee/HR PDFs, database files, API keys, or machine-specific paths.
-- Restrict access to the document directory and Qdrant instance appropriately for your deployment.
+- Never commit API keys, HR PDFs, SQLite databases, or private document directories.
+- Store secrets using User Secrets locally or a secret manager in deployment.
+- Restrict access to document data and Qdrant.
+- Add authentication and authorization before exposing the API outside a trusted environment.
