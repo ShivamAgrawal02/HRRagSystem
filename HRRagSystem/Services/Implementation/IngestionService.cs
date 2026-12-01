@@ -1,4 +1,4 @@
-﻿using HRRagSystem.Models;
+using HRRagSystem.Models;
 using HRRagSystem.Services.Interfaces;
 
 
@@ -13,9 +13,10 @@ namespace HRRagSystem.Services.Implementation
         private readonly IPdfReader _pdfReader;
         private readonly ITextCleaner _textCleaner;
         private readonly IChunker _chunker;
+        private readonly ILogger<IngestionService> _logger;
         private readonly string _dataFolderPath;
  
-        public IngestionService(IDocumentScanner documentScanner, IDocumentRepository documentRepository, IChangeDetector changeDetector,IVectorRepository vectorRepository,IPdfReader pdfReader,ITextCleaner textCleaner, IChunker chunker,IConfiguration configuration)
+        public IngestionService(IDocumentScanner documentScanner, IDocumentRepository documentRepository, IChangeDetector changeDetector,IVectorRepository vectorRepository,IPdfReader pdfReader,ITextCleaner textCleaner, IChunker chunker,IConfiguration configuration, ILogger<IngestionService> logger)
         {
             _documentScanner = documentScanner;
             _documentRepository = documentRepository;
@@ -24,10 +25,21 @@ namespace HRRagSystem.Services.Implementation
             _pdfReader = pdfReader;
             _textCleaner = textCleaner;
             _chunker = chunker;
+            _logger = logger;
             _dataFolderPath =  configuration["DataFolderPath"] ?? throw new InvalidOperationException("DataFolderPath is not configured.");
         }
-        private async Task ProcessDocumentAsync(DocumentInfo document, CancellationToken cancellationToken, bool isUpdateDocument)
+
+        /// <summary>
+        /// Processes a single document through the full pipeline.
+        /// On failure, marks the document as Failed and returns false
+        /// instead of throwing — so the caller's loop can continue
+        /// processing the remaining documents.
+        /// </summary>
+        private async Task<bool> ProcessDocumentAsync(DocumentInfo document, CancellationToken cancellationToken, bool isUpdateDocument)
         {
+            // If the user/app requested cancellation, stop immediately.
+            // This is intentionally NOT caught below — cancellation should
+            // stop everything, not just one document.
             cancellationToken.ThrowIfCancellationRequested();
 
             try
@@ -66,15 +78,26 @@ namespace HRRagSystem.Services.Implementation
                 document.Status = DocumentStatus.Stored;
                 document.LastIngestedAtUtc = DateTime.UtcNow;
                 await _documentRepository.UpsertAsync(document, cancellationToken);
-            }
-            catch
-            {
-                document.Status = DocumentStatus.Failed;
-                await _documentRepository.UpsertAsync(document,cancellationToken);
 
+                return true; // ✅ Document processed successfully
+            }
+            catch (OperationCanceledException)
+            {
                 throw;
             }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex,
+                    "Failed to process document {RelativePath}",
+                    document.RelativePath);
+
+                document.Status = DocumentStatus.Failed;
+                await _documentRepository.UpsertAsync(document, cancellationToken);
+
+                return false; 
+            }
         }
+
         public async Task PerformIngestAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -84,26 +107,59 @@ namespace HRRagSystem.Services.Implementation
             var updatedDocuments = ChangedDocuments.UpdatedDocuments;
             var newDocuments = ChangedDocuments.NewDocuments;
             var deletedDocuments = ChangedDocuments.DeletedDocuments;
+
+            // Track results so we can log a summary at the end
+            int successCount = 0;
+            int failCount = 0;
+            var failedFiles = new List<string>();
+
             await _vectorRepository.EnsureCollectionAsync(cancellationToken);
+
             foreach (var deletedDocument in deletedDocuments)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 await _vectorRepository.DeleteDocumentAsync(deletedDocument.DocumentId,cancellationToken);
                 await _documentRepository.DeleteAsync(deletedDocument,cancellationToken);
-
             }
+
+            // Process new documents — each failure is isolated, loop continues
             foreach (var newDocument in newDocuments)
             {
-                await ProcessDocumentAsync(newDocument, cancellationToken, false);
+                var success = await ProcessDocumentAsync(newDocument, cancellationToken, false);
+                if (success)
+                    successCount++;
+                else
+                {
+                    failCount++;
+                    failedFiles.Add(newDocument.RelativePath);
+                }
             }
+
+            // Process updated documents — same isolation
             foreach (var updatedDocument in updatedDocuments)
             {
-                await ProcessDocumentAsync(updatedDocument, cancellationToken, true);
+                var success = await ProcessDocumentAsync(updatedDocument, cancellationToken, true);
+                if (success)
+                    successCount++;
+                else
+                {
+                    failCount++;
+                    failedFiles.Add(updatedDocument.RelativePath);
+                }
+            }
+
+            // Log the final summary
+            _logger.LogInformation(
+                "Ingestion complete: {Deleted} deleted, {Success} succeeded, {Failed} failed",
+                deletedDocuments.Count, successCount, failCount);
+
+            if (failedFiles.Count > 0)
+            {
+                _logger.LogWarning(
+                    "The following documents failed: {FailedFiles}",
+                    string.Join(", ", failedFiles));
             }
         }    
-        
-        
-                    
     }
 
 }

@@ -17,7 +17,6 @@ namespace HRRagSystem.Services.Implementation
             _embeddingGenerator = embeddingGenerator;
             _vectorRepository = vectorRepository;
             _geminiChat = geminiChat;
-
         }
 
         public  async Task<string> processQueryAsync(string userquery,CancellationToken cancellationToken)

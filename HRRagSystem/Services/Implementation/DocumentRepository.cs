@@ -17,7 +17,7 @@ namespace HRRagSystem.Services.Implementation
         }
         public async Task DeleteAsync(DocumentInfo document, CancellationToken cancellationToken = default)
         {
-            var existingDocument = await _context.Documents.FindAsync(document.DocumentId, cancellationToken);
+            var existingDocument = await _context.Documents.FirstOrDefaultAsync(d => d.DocumentId == document.DocumentId, cancellationToken);
             if(existingDocument == null)
             {
                 _logger.LogWarning($"Document with ID {document.DocumentId} not found for deletion.");
@@ -36,7 +36,7 @@ namespace HRRagSystem.Services.Implementation
 
         public async Task UpsertAsync(DocumentInfo document, CancellationToken cancellationToken = default)
         {
-            var existingDocument = await _context.Documents.FindAsync(document.DocumentId,cancellationToken);
+            var existingDocument = await _context.Documents.FirstOrDefaultAsync(d => d.DocumentId == document.DocumentId, cancellationToken);
             if (existingDocument != null)
             {
                 _context.Entry(existingDocument).CurrentValues.SetValues(document);

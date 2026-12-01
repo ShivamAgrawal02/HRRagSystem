@@ -25,11 +25,11 @@ namespace HRRagSystem.Services.Implementation
                     if(scannedDocument.RelativePath==databaseDocument.RelativePath)
                     {
                         isDocumentExistsInDatabase = true;
-                        if(scannedDocument.FileHash != databaseDocument.FileHash)
+                        if(scannedDocument.FileHash != databaseDocument.FileHash || databaseDocument.Status != DocumentStatus.Stored)
                         {
                             scannedDocument.DocumentId = databaseDocument.DocumentId;
                             updatedDocuments.Add(scannedDocument);
-                        }
+                        } 
                     }
                 }
                 if (isDocumentExistsInDatabase==false)
