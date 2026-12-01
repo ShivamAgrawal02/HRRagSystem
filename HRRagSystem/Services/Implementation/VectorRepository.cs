@@ -85,7 +85,7 @@ namespace HRRagSystem.Services.Implementation
                 points.Add(point);
             }
             
-            var result =await _qdrantClient.UpsertAsync(
+            await _qdrantClient.UpsertAsync(
                 collectionName: _collectionName,
                 points: points,
                 wait: true,
@@ -109,7 +109,8 @@ namespace HRRagSystem.Services.Implementation
                 }
                 
             };
-            var result = await  _qdrantClient.DeleteAsync(
+
+            await  _qdrantClient.DeleteAsync(
                             collectionName: _collectionName,
                             filter: filter,
                             wait: true,

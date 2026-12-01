@@ -32,7 +32,7 @@ namespace HRRagSystem.Services.Implementation
                 MatchCasing = MatchCasing.CaseInsensitive
             };
 
-            var files = Directory.EnumerateFiles(fullPath, "*.pdf*", options);
+            var files = Directory.EnumerateFiles(fullPath, "*.pdf", options);
             foreach (var file in files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
